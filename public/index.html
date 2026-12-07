@@ -30,6 +30,7 @@ button:focus-visible,input:focus-visible,.cell:focus-visible{outline:3px solid v
 .plate .eu svg{width:34px;height:34px}
 .plate input{flex:1;border:0;background:transparent;color:#0d0f14;font:700 clamp(44px,9vw,84px)/1 "Barlow Condensed",sans-serif;letter-spacing:.04em;text-align:center;padding:10px 12px;width:100%;text-transform:uppercase}
 .plate input::placeholder{color:#c3c8d2}
+.addbtn{display:block;width:100%;max-width:560px;margin-top:10px;min-height:56px;font-size:20px;border-radius:12px;touch-action:manipulation}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
 .hint{color:var(--mute);font-size:15px;margin:10px 0 0}
 .fb{min-height:30px;margin-top:10px;font-weight:600;font-size:18px}
@@ -96,10 +97,11 @@ button:focus-visible,input:focus-visible,.cell:focus-visible{outline:3px solid v
     <form id="addForm" autocomplete="off">
       <label class="plate" for="num">
         <span class="eu"><svg viewBox="0 0 40 40" aria-hidden="true"><g fill="#ffcc00" id="stars"></g></svg><span>FIN</span></span>
-        <input id="num" inputmode="numeric" placeholder="ABC-123" maxlength="80" aria-label="Rekisterinumero tai numero">
+        <input id="num" inputmode="numeric" enterkeyhint="done" placeholder="ABC-123" maxlength="80" aria-label="Rekisterinumero tai numero">
       </label>
+      <button class="solid addbtn" id="addBtn" type="submit">Lisää</button>
     </form>
-    <p class="hint">Kirjoita numero (0–999) tai koko kilpi, esim. <b>XYZ-42</b>, ja paina Enter. Useita kerralla: <b>12 345 999</b>. Ruudukon numeroa napauttamalla voit merkitä tai poistaa sen.</p>
+    <p class="hint">Kirjoita numero (0–999) tai koko kilpi, esim. <b>XYZ-42</b>, ja paina Lisää tai Enter. Useita kerralla: <b>12 345 999</b>. Ruudukon numeroa napauttamalla voit merkitä tai poistaa sen.</p>
     <div class="fb" id="fb" aria-live="polite"></div>
   </div>
   <div class="stats">
@@ -232,6 +234,9 @@ $('addForm').addEventListener('submit', e=>{
   if (fresh.length) showToast(`Lisätty ${fresh.length}`);
   $('num').value='';
 });
+
+// keep the input focused (and the phone keyboard open) when tapping Lisää
+$('addBtn').addEventListener('pointerdown', e=>{ if (document.activeElement===$('num')) e.preventDefault(); });
 
 $('board').addEventListener('click', e=>{
   const c=e.target.closest('.cell'); if (!c) return;
