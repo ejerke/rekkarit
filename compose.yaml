@@ -1,0 +1,12 @@
+services:
+  rekkarit:
+    image: ghcr.io/OWNER/REPO:latest   # replace with your GitHub user/repo (lowercase)
+    # build: .                         # or build locally instead
+    ports:
+      - "8080:8080"
+    volumes:
+      - rekkarit-data:/data
+    restart: unless-stopped
+
+volumes:
+  rekkarit-data:

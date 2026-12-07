@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rekkaribongari</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful hobby tracker, crisp like road signage.
+   IDEA: a Finnish registration plate – the input IS the plate.
+   PICTURE: big plate with EU strip + 1000-cell board of found numbers.
+   COLOUR and TYPE: plate white, ink black, EU blue #003399, star yellow accent; Barlow Condensed plate lettering + Barlow.
+   LAYOUT: plate + stats on top, board below in ten 10x10 blocks, missing list after. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f6,#0b1020);--card:light-dark(#fff,#141a2e);--ink:light-dark(#0d0f14,#eef1f8);--mute:light-dark(#5b6270,#9aa3b8);--line:light-dark(#d5dae3,#2a3350);--eu:#003399;--star:#ffcc00;--hit:light-dark(#0d0f14,#ffcc00);--miss:light-dark(#e3e7ee,#1f2740);--ok:#1b8a4b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+header.top{background:var(--eu);color:#fff}
+header.top .band{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:14px}
+h1{font:700 clamp(26px,4vw,40px)/1.05 "Barlow Condensed",sans-serif;margin:0;text-wrap:balance}
+h2{font:700 24px/1.1 "Barlow Condensed",sans-serif;margin:0 0 12px}
+.who{display:flex;gap:10px;align-items:center;font-size:15px}
+button{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+button.solid{background:var(--eu);border-color:var(--eu);color:#fff}
+button:focus-visible,input:focus-visible,.cell:focus-visible{outline:3px solid var(--star);outline-offset:2px}
+.plate{display:flex;align-items:stretch;background:#fff;color:#0d0f14;border:4px solid #0d0f14;border-radius:12px;overflow:hidden;box-shadow:0 10px 30px -12px #0006;max-width:560px}
+.plate .eu{background:var(--eu);color:#fff;width:64px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px 0;font:700 18px "Barlow Condensed",sans-serif}
+.plate .eu svg{width:34px;height:34px}
+.plate input{flex:1;border:0;background:transparent;color:#0d0f14;font:700 clamp(44px,9vw,84px)/1 "Barlow Condensed",sans-serif;letter-spacing:.04em;text-align:center;padding:10px 12px;width:100%;text-transform:uppercase}
+.plate input::placeholder{color:#c3c8d2}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+.hint{color:var(--mute);font-size:15px;margin:10px 0 0}
+.fb{min-height:30px;margin-top:10px;font-weight:600;font-size:18px}
+.fb.new{color:var(--ok)}.fb.old{color:var(--mute)}.fb.err{color:#c0392b}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.stats{display:grid;gap:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.stat .lab{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.stat .big{font:700 clamp(32px,5vw,48px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.stat .big small{font-size:.5em;color:var(--mute)}
+.bar{height:10px;border-radius:5px;background:var(--miss);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--eu);transition:width .4s}
+.stat.done{border-color:var(--ok)}.stat.done .bar i{background:var(--ok)}
+.badge{color:var(--ok);font-weight:700;white-space:nowrap}
+.meta{color:var(--mute);font-size:15px}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:16px}
+.blk{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.blk h3{margin:0 0 6px;font:700 17px "Barlow Condensed",sans-serif;display:flex;justify-content:space-between}
+.blk h3 span{color:var(--mute);font-weight:600}
+.g{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px}
+.cell{aspect-ratio:1;border:0;padding:0;min-height:0;border-radius:3px;background:var(--miss);color:var(--mute);font:600 9px/1 Barlow,sans-serif;cursor:pointer;display:grid;place-items:center}
+.cell.on{background:var(--hit);color:var(--card)}
+.cell.flash{animation:fl 1.2s}
+@keyframes fl{0%{transform:scale(1.6);background:var(--star)}100%{transform:none}}
+.missing{font-variant-numeric:tabular-nums;line-height:1.9;color:var(--ink)}
+.missing span{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:0 7px;margin:0 4px 4px 0;white-space:nowrap}
+.login{max-width:520px;margin:6vh auto}
+.login input{font:600 18px Barlow,sans-serif;width:100%;min-height:48px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.note{color:var(--mute);font-size:14px}
+.cele{position:fixed;inset:0;display:grid;place-items:center;background:#000a;z-index:20;padding:16px}
+.cele .box{background:var(--card);border-radius:18px;padding:28px;max-width:460px;text-align:center;border:4px solid var(--star)}
+.cele h2{font-size:40px;color:var(--eu)}
+:root[data-theme=dark] .cele h2{color:var(--star)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cele h2{color:var(--star)}}
+#cf{position:fixed;inset:0;pointer-events:none;z-index:21;width:100%;height:100%}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:12px;display:flex;gap:12px;align-items:center;z-index:15;max-width:calc(100% - 32px)}
+.toast button{min-height:36px}
+[hidden]{display:none!important}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.cell.flash{animation:none}.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="band">
+  <h1>Rekkaribongari 0–999</h1>
+  <div class="who" id="who" hidden><span>Pelaaja: <b id="whoName"></b></span><button id="logout">Vaihda</button></div>
+</div></header>
+
+<main>
+<section class="band login" id="loginView">
+  <h2>Kuka bongaa?</h2>
+  <form id="loginForm">
+    <label for="uname">Käyttäjänimi</label>
+    <input id="uname" autocomplete="username" maxlength="60" required>
+    <div class="row"><button class="solid" type="submit">Aloita</button></div>
+  </form>
+  <p class="note">Ei salasanaa. Sama nimi avaa saman tallennuksen millä tahansa laitteella.</p>
+  <p class="fb err" id="loginErr"></p>
+</section>
+
+<div id="gameView" hidden>
+<section class="band hero">
+  <div>
+    <form id="addForm" autocomplete="off">
+      <label class="plate" for="num">
+        <span class="eu"><svg viewBox="0 0 40 40" aria-hidden="true"><g fill="#ffcc00" id="stars"></g></svg><span>FIN</span></span>
+        <input id="num" inputmode="numeric" placeholder="ABC-123" maxlength="80" aria-label="Rekisterinumero tai numero">
+      </label>
+    </form>
+    <p class="hint">Kirjoita numero (0–999) tai koko kilpi, esim. <b>XYZ-42</b>, ja paina Enter. Useita kerralla: <b>12 345 999</b>. Ruudukon numeroa napauttamalla voit merkitä tai poistaa sen.</p>
+    <div class="fb" id="fb" aria-live="polite"></div>
+  </div>
+  <div class="stats">
+    <div class="stat" id="sAll"><div class="lab"><span>Kaikki 0–999</span><span class="badge" hidden>Valmis!</span></div><div class="big" id="cAll"></div><div class="bar"><i></i></div></div>
+    <div class="stat" id="s3"><div class="lab"><span>Kolminumeroiset 100–999</span><span class="badge" hidden>Valmis!</span></div><div class="big" id="c3"></div><div class="bar"><i></i></div></div>
+    <div class="meta" id="meta"></div>
+  </div>
+</section>
+
+<section class="band">
+  <h2>Kilvet</h2>
+  <div class="board" id="board"></div>
+</section>
+
+<section class="band">
+  <h2 id="missH">Puuttuvat</h2>
+  <div class="missing" id="missing"></div>
+</section>
+</div>
+</main>
+
+<div class="toast" id="toast" hidden><span id="toastT"></span><button id="undo">Kumoa</button></div>
+<div class="cele" id="cele" hidden><div class="box"><h2 id="celeH"></h2><p id="celeP"></p><button class="solid" id="celeX">Jatketaan!</button></div></div>
+<canvas id="cf" hidden></canvas>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+let name = '', rev = 0, pollTimer = 0;
+let found = {}; // "123": timestamp
+let writing = false, dirty = false, lastUndo = null, toastTimer = 0;
+
+// EU stars
+$('stars').innerHTML = Array.from({length:12},(_, i)=>{const a=i*Math.PI/6;return `<circle cx="${(20+13*Math.sin(a)).toFixed(1)}" cy="${(20-13*Math.cos(a)).toFixed(1)}" r="2"/>`}).join('');
+
+// board skeleton
+$('board').innerHTML = Array.from({length:10},(_, h)=>`<div class="blk"><h3>${h*100}–${h*100+99} <span id="bc${h}"></span></h3><div class="g">${
+  Array.from({length:100},(_, k)=>{const n=h*100+k;return `<button class="cell" id="n${n}" data-n="${n}" title="${n}" aria-label="${n}">${n}</button>`}).join('')}</div></div>`).join('');
+
+async function api(method, path, body){
+  const r = await fetch(path, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if (!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+function clean(src){
+  const f={};
+  for (const [k,v] of Object.entries(src && typeof src==='object' ? src : {})){ const n=+k; if (Number.isInteger(n)&&n>=0&&n<=999) f[n]=typeof v==='number'?v:Date.now(); }
+  return f;
+}
+
+const count = (a,b) => { let c=0; for (let i=a;i<=b;i++) if (found[i]) c++; return c; };
+const fmtDur = ms => { const d=Math.floor(ms/864e5), h=Math.floor(ms%864e5/36e5), m=Math.floor(ms%36e5/6e4);
+  return d ? `${d} pv ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
+const fmtDate = t => new Date(t).toLocaleDateString('fi-FI',{day:'numeric',month:'numeric',year:'numeric'});
+
+function setStat(id, c, total){
+  const el=$(id); el.querySelector('.big').innerHTML = `${c} <small>/ ${total}</small>`;
+  el.querySelector('.bar i').style.width = (c/total*100)+'%';
+  el.classList.toggle('done', c===total); el.querySelector('.badge').hidden = c!==total;
+}
+
+function render(){
+  const all=count(0,999), three=count(100,999);
+  setStat('sAll', all, 1000); setStat('s3', three, 900);
+  for (let n=0;n<1000;n++){ const c=$('n'+n); const on=!!found[n]; if (c.classList.contains('on')!==on) c.classList.toggle('on',on); }
+  for (let h=0;h<10;h++) $('bc'+h).textContent = count(h*100,h*100+99)+'/100';
+  let next=0; while (next<1000 && found[next]) next++;
+  const ts=Object.values(found); const first=ts.length?Math.min(...ts):0, last=ts.length?Math.max(...ts):0;
+  const bits=[];
+  if (ts.length) bits.push(`Aloitit ${fmtDate(first)}. ${all===1000?'Kesto':'Aikaa kulunut'}: ${fmtDur((all===1000?last:Date.now())-first)}.`);
+  bits.push(next<1000 ? `Järjestyksessä pelaten olisit numerossa ${next}.` : 'Järjestyksessäkin kaikki löytyneet!');
+  $('meta').textContent = bits.join(' ');
+  // missing as ranges
+  const r=[]; for (let n=0;n<1000;n++){ if (found[n]) continue; let m=n; while (m+1<1000 && !found[m+1]) m++; r.push(m>n?`${n}–${m}`:`${n}`); n=m; }
+  $('missH').textContent = `Puuttuvat (${1000-all})`;
+  $('missing').innerHTML = r.length ? r.map(x=>`<span>${x}</span>`).join('') : '<b>Ei yhtään puuttuvaa. Kaikki 1000 löydetty!</b>';
+}
+
+async function save(){
+  if (!name) return;
+  if (writing){ dirty=true; return; }
+  writing=true;
+  try {
+    do { dirty=false; await api('PUT','/api/save',{name, found:{...found}}); } while (dirty);
+  } catch(e){
+    feedback('Tallennus epäonnistui. Tarkista yhteys ja yritä uudelleen.','err');
+  } finally { writing=false; }
+}
+
+function feedback(t, cls){ const f=$('fb'); f.textContent=t; f.className='fb '+cls; }
+
+function change(adds, removes){
+  const before3=count(100,999), beforeAll=count(0,999);
+  const prev={}; const now=Date.now();
+  for (const n of adds){ if (!found[n]){ prev[n]=undefined; found[n]=now; } }
+  for (const n of removes){ if (found[n]){ prev[n]=found[n]; delete found[n]; } }
+  const touched=Object.keys(prev);
+  if (!touched.length) return 0;
+  lastUndo=prev; rev++; render(); save();
+  for (const n of adds){ const c=$('n'+n); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }
+  const after3=count(100,999), afterAll=count(0,999);
+  if (afterAll===1000 && beforeAll<1000) celebrate('Kaikki 1000!', 'Jokainen numero 0–999 on bongattu. Mahtavaa!');
+  else if (after3===900 && before3<900) celebrate('Kolminumeroiset valmiina!', 'Kaikki 900 numeroa välillä 100–999 löydetty. Enää '+(1000-afterAll)+' jäljellä!');
+  return touched.length;
+}
+
+function showToast(t){
+  $('toastT').textContent=t; $('toast').hidden=false;
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('toast').hidden=true, 6000);
+}
+$('undo').addEventListener('click', ()=>{
+  if (!lastUndo) return;
+  for (const [n,v] of Object.entries(lastUndo)){ if (v===undefined) delete found[n]; else found[n]=v; }
+  lastUndo=null; rev++; $('toast').hidden=true; render(); save(); feedback('Kumottu.','old');
+});
+
+$('addForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const raw=$('num').value;
+  const nums=(raw.match(/\d+/g)||[]).map(Number);
+  if (!nums.length){ feedback('Kirjoita numero väliltä 0–999.','err'); return; }
+  const bad=nums.filter(n=>n>999), ok=[...new Set(nums.filter(n=>n<=999))];
+  const fresh=ok.filter(n=>!found[n]), old=ok.filter(n=>found[n]);
+  change(fresh, []);
+  const parts=[];
+  if (fresh.length) parts.push(`Uusi! ${fresh.join(', ')}`);
+  if (old.length) parts.push(`Jo löydetty: ${old.join(', ')}`);
+  if (bad.length) parts.push(`Liian iso: ${bad.join(', ')}`);
+  feedback(parts.join(' · '), fresh.length?'new':bad.length&&!old.length?'err':'old');
+  if (fresh.length) showToast(`Lisätty ${fresh.length}`);
+  $('num').value='';
+});
+
+$('board').addEventListener('click', e=>{
+  const c=e.target.closest('.cell'); if (!c) return;
+  const n=+c.dataset.n;
+  if (found[n]){ change([],[n]); showToast(`${n} poistettu`); feedback(`${n} merkitty puuttuvaksi.`,'old'); }
+  else { change([n],[]); showToast(`${n} lisätty`); feedback(`Uusi! ${n}`,'new'); }
+});
+
+// celebration + confetti
+function celebrate(h,p){
+  $('celeH').textContent=h; $('celeP').textContent=p; $('cele').hidden=false; $('celeX').focus();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv=$('cf'); cv.hidden=false; const W=cv.width=innerWidth, H=cv.height=innerHeight, x=cv.getContext('2d');
+  const cols=['#003399','#ffcc00','#ffffff','#1b8a4b','#e3120b'];
+  const ps=Array.from({length:180},()=>({x:Math.random()*W,y:-20-Math.random()*H*.6,vx:(Math.random()-.5)*3,vy:2+Math.random()*4,r:Math.random()*6,c:cols[Math.random()*5|0],a:Math.random()*6}));
+  const t0=performance.now();
+  const step=t=>{ x.clearRect(0,0,W,H);
+    for (const q of ps){ q.x+=q.vx; q.y+=q.vy; q.a+=.1; x.fillStyle=q.c; x.save(); x.translate(q.x,q.y); x.rotate(q.a); x.fillRect(-4,-2,8+q.r,5); x.restore(); }
+    if (t-t0<4500) requestAnimationFrame(step); else { x.clearRect(0,0,W,H); cv.hidden=true; } };
+  requestAnimationFrame(step);
+}
+$('celeX').addEventListener('click', ()=>{ $('cele').hidden=true; $('num').focus(); });
+
+// login + sync
+async function pull(){
+  if (!name || writing || dirty) return;
+  const r0=rev, who=name;
+  const d=await api('POST','/api/load',{name:who});
+  if (r0!==rev || who!==name || writing) return; // local change meanwhile: keep local
+  found=clean(d.found); render();
+}
+async function login(n){
+  n=n.trim(); if (!n) return;
+  $('loginErr').textContent='';
+  name=n; found={}; lastUndo=null; rev++;
+  try { localStorage.setItem('rekkari-name', n); } catch {}
+  $('loginView').hidden=true; $('gameView').hidden=false; $('who').hidden=false; $('whoName').textContent=n;
+  feedback('Ladataan tallennusta…','old'); render();
+  try { await pull(); feedback('','old'); }
+  catch { feedback('Tallennuksen lataus epäonnistui. Yritetään uudelleen…','err'); }
+  clearInterval(pollTimer);
+  pollTimer=setInterval(()=>{ if (!document.hidden) pull().catch(()=>{}); }, 30000);
+  $('num').focus();
+}
+document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) pull().catch(()=>{}); });
+$('loginForm').addEventListener('submit', e=>{ e.preventDefault(); login($('uname').value); });
+$('logout').addEventListener('click', ()=>{
+  clearInterval(pollTimer); name=''; found={}; rev++;
+  try { localStorage.removeItem('rekkari-name'); } catch {}
+  $('gameView').hidden=true; $('who').hidden=true; $('loginView').hidden=false; $('uname').value=''; $('uname').focus();
+});
+
+let saved=''; try { saved=localStorage.getItem('rekkari-name')||''; } catch {}
+$('uname').value=saved;
+if (saved) login(saved);
+setInterval(()=>{ if (name) render(); }, 60000);
+}
+</script>
+</body>
+</html>
