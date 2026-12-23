@@ -9,7 +9,7 @@
 <style>
 /* VOICE: playful hobby tracker, crisp like road signage.
    IDEA: a Finnish registration plate – the input IS the plate.
-   PICTURE: big plate with EU strip + 1000-cell board of found numbers.
+   PICTURE: big plate with EU strip + 999-cell board of found numbers.
    COLOUR and TYPE: plate white, ink black, EU blue #003399, star yellow accent; Barlow Condensed plate lettering + Barlow.
    LAYOUT: plate + stats on top, board below in ten 10x10 blocks, missing list after. */
 :root{color-scheme:light dark;--bg:light-dark(#eef1f6,#0b1020);--card:light-dark(#fff,#141a2e);--ink:light-dark(#0d0f14,#eef1f8);--mute:light-dark(#5b6270,#9aa3b8);--line:light-dark(#d5dae3,#2a3350);--eu:#003399;--star:#ffcc00;--hit:light-dark(#0d0f14,#ffcc00);--miss:light-dark(#e3e7ee,#1f2740);--ok:#1b8a4b}
@@ -52,6 +52,7 @@ button:focus-visible,input:focus-visible,.cell:focus-visible{outline:3px solid v
 .blk h3 span{color:var(--mute);font-weight:600}
 .g{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px}
 .cell{aspect-ratio:1;border:0;padding:0;min-height:0;border-radius:3px;background:var(--miss);color:var(--mute);font:600 9px/1 Barlow,sans-serif;cursor:pointer;display:grid;place-items:center}
+.cell.gap{visibility:hidden}
 .cell.on{background:var(--hit);color:var(--card)}
 .cell.flash{animation:fl 1.2s}
 @keyframes fl{0%{transform:scale(1.6);background:var(--star)}100%{transform:none}}
@@ -75,7 +76,7 @@ button:focus-visible,input:focus-visible,.cell:focus-visible{outline:3px solid v
 </head>
 <body>
 <header class="top"><div class="band">
-  <h1>Rekkaribongari 0–999</h1>
+  <h1>Rekkaribongari 1–999</h1>
   <div class="who" id="who" hidden><span>Pelaaja: <b id="whoName"></b></span><button id="logout">Vaihda</button></div>
 </div></header>
 
@@ -101,11 +102,11 @@ button:focus-visible,input:focus-visible,.cell:focus-visible{outline:3px solid v
       </label>
       <button class="solid addbtn" id="addBtn" type="submit">Lisää</button>
     </form>
-    <p class="hint">Kirjoita numero (0–999) tai koko kilpi, esim. <b>XYZ-42</b>, ja paina Lisää tai Enter. Useita kerralla: <b>12 345 999</b>. Ruudukon numeroa napauttamalla voit merkitä tai poistaa sen.</p>
+    <p class="hint">Kirjoita numero (1–999) tai koko kilpi, esim. <b>XYZ-42</b>, ja paina Lisää tai Enter. Useita kerralla: <b>12 345 999</b>. Ruudukon numeroa napauttamalla voit merkitä tai poistaa sen.</p>
     <div class="fb" id="fb" aria-live="polite"></div>
   </div>
   <div class="stats">
-    <div class="stat" id="sAll"><div class="lab"><span>Kaikki 0–999</span><span class="badge" hidden>Valmis!</span></div><div class="big" id="cAll"></div><div class="bar"><i></i></div></div>
+    <div class="stat" id="sAll"><div class="lab"><span>Kaikki 1–999</span><span class="badge" hidden>Valmis!</span></div><div class="big" id="cAll"></div><div class="bar"><i></i></div></div>
     <div class="stat" id="s3"><div class="lab"><span>Kolminumeroiset 100–999</span><span class="badge" hidden>Valmis!</span></div><div class="big" id="c3"></div><div class="bar"><i></i></div></div>
     <div class="meta" id="meta"></div>
   </div>
@@ -132,14 +133,22 @@ button:focus-visible,input:focus-visible,.cell:focus-visible{outline:3px solid v
 const $ = id => document.getElementById(id);
 let name = '', rev = 0, pollTimer = 0;
 let found = {}; // "123": timestamp
-let writing = false, dirty = false, lastUndo = null, toastTimer = 0;
+let writing = false, lastUndo = null, toastTimer = 0;
+// Only changes are sent to the server, never the whole board, so a stale or
+// half-loaded page can't overwrite progress made elsewhere.
+let pending = {add:{}, remove:{}};
+const hasPending = () => Object.keys(pending.add).length + Object.keys(pending.remove).length > 0;
+function queue(adds, removes){
+  for (const [n,t] of Object.entries(adds)){ pending.add[n]=t; delete pending.remove[n]; }
+  for (const n of removes){ pending.remove[n]=1; delete pending.add[n]; }
+}
 
 // EU stars
 $('stars').innerHTML = Array.from({length:12},(_, i)=>{const a=i*Math.PI/6;return `<circle cx="${(20+13*Math.sin(a)).toFixed(1)}" cy="${(20-13*Math.cos(a)).toFixed(1)}" r="2"/>`}).join('');
 
 // board skeleton
-$('board').innerHTML = Array.from({length:10},(_, h)=>`<div class="blk"><h3>${h*100}–${h*100+99} <span id="bc${h}"></span></h3><div class="g">${
-  Array.from({length:100},(_, k)=>{const n=h*100+k;return `<button class="cell" id="n${n}" data-n="${n}" title="${n}" aria-label="${n}">${n}</button>`}).join('')}</div></div>`).join('');
+$('board').innerHTML = Array.from({length:10},(_, h)=>`<div class="blk"><h3>${h*100||1}–${h*100+99} <span id="bc${h}"></span></h3><div class="g">${
+  Array.from({length:100},(_, k)=>{const n=h*100+k;return n===0 ? '<span class="cell gap" aria-hidden="true"></span>' : `<button class="cell" id="n${n}" data-n="${n}" title="${n}" aria-label="${n}">${n}</button>`}).join('')}</div></div>`).join('');
 
 async function api(method, path, body){
   const r = await fetch(path, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
@@ -148,7 +157,7 @@ async function api(method, path, body){
 }
 function clean(src){
   const f={};
-  for (const [k,v] of Object.entries(src && typeof src==='object' ? src : {})){ const n=+k; if (Number.isInteger(n)&&n>=0&&n<=999) f[n]=typeof v==='number'?v:Date.now(); }
+  for (const [k,v] of Object.entries(src && typeof src==='object' ? src : {})){ const n=+k; if (Number.isInteger(n)&&n>=1&&n<=999) f[n]=typeof v==='number'?v:Date.now(); }
   return f;
 }
 
@@ -164,47 +173,60 @@ function setStat(id, c, total){
 }
 
 function render(){
-  const all=count(0,999), three=count(100,999);
-  setStat('sAll', all, 1000); setStat('s3', three, 900);
-  for (let n=0;n<1000;n++){ const c=$('n'+n); const on=!!found[n]; if (c.classList.contains('on')!==on) c.classList.toggle('on',on); }
-  for (let h=0;h<10;h++) $('bc'+h).textContent = count(h*100,h*100+99)+'/100';
-  let next=0; while (next<1000 && found[next]) next++;
+  const all=count(1,999), three=count(100,999);
+  setStat('sAll', all, 999); setStat('s3', three, 900);
+  for (let n=1;n<1000;n++){ const c=$('n'+n); const on=!!found[n]; if (c.classList.contains('on')!==on) c.classList.toggle('on',on); }
+  for (let h=0;h<10;h++) $('bc'+h).textContent = count(h*100||1,h*100+99)+'/'+(h?100:99);
+  let next=1; while (next<1000 && found[next]) next++;
   const ts=Object.values(found); const first=ts.length?Math.min(...ts):0, last=ts.length?Math.max(...ts):0;
   const bits=[];
-  if (ts.length) bits.push(`Aloitit ${fmtDate(first)}. ${all===1000?'Kesto':'Aikaa kulunut'}: ${fmtDur((all===1000?last:Date.now())-first)}.`);
+  if (ts.length) bits.push(`Aloitit ${fmtDate(first)}. ${all===999?'Kesto':'Aikaa kulunut'}: ${fmtDur((all===999?last:Date.now())-first)}.`);
   bits.push(next<1000 ? `Järjestyksessä pelaten olisit numerossa ${next}.` : 'Järjestyksessäkin kaikki löytyneet!');
   $('meta').textContent = bits.join(' ');
   // missing as ranges
-  const r=[]; for (let n=0;n<1000;n++){ if (found[n]) continue; let m=n; while (m+1<1000 && !found[m+1]) m++; r.push(m>n?`${n}–${m}`:`${n}`); n=m; }
-  $('missH').textContent = `Puuttuvat (${1000-all})`;
-  $('missing').innerHTML = r.length ? r.map(x=>`<span>${x}</span>`).join('') : '<b>Ei yhtään puuttuvaa. Kaikki 1000 löydetty!</b>';
+  const r=[]; for (let n=1;n<1000;n++){ if (found[n]) continue; let m=n; while (m+1<1000 && !found[m+1]) m++; r.push(m>n?`${n}–${m}`:`${n}`); n=m; }
+  $('missH').textContent = `Puuttuvat (${999-all})`;
+  $('missing').innerHTML = r.length ? r.map(x=>`<span>${x}</span>`).join('') : '<b>Ei yhtään puuttuvaa. Kaikki 999 löydetty!</b>';
 }
 
 async function save(){
-  if (!name) return;
-  if (writing){ dirty=true; return; }
+  if (!name || writing) return; // a running save picks up new changes itself
   writing=true;
   try {
-    do { dirty=false; await api('PUT','/api/save',{name, found:{...found}}); } while (dirty);
-  } catch(e){
-    feedback('Tallennus epäonnistui. Tarkista yhteys ja yritä uudelleen.','err');
+    while (hasPending()){
+      const ops=pending, who=name; pending={add:{}, remove:{}};
+      let res;
+      try { res=await api('POST','/api/change',{name:who, add:ops.add, remove:Object.keys(ops.remove).map(Number)}); }
+      catch(e){
+        if (who===name){ // put back what newer changes didn't replace, retried on next sync
+          for (const [n,t] of Object.entries(ops.add)) if (!(n in pending.add) && !(n in pending.remove)) pending.add[n]=t;
+          for (const n of Object.keys(ops.remove)) if (!(n in pending.add) && !(n in pending.remove)) pending.remove[n]=1;
+        }
+        throw e;
+      }
+      if (who!==name) break;
+      if (!hasPending()){ found=clean(res.found); render(); }
+    }
+  } catch {
+    feedback('Tallennus epäonnistui. Yritetään uudelleen hetken päästä…','err');
   } finally { writing=false; }
 }
 
 function feedback(t, cls){ const f=$('fb'); f.textContent=t; f.className='fb '+cls; }
 
 function change(adds, removes){
-  const before3=count(100,999), beforeAll=count(0,999);
+  const before3=count(100,999), beforeAll=count(1,999);
   const prev={}; const now=Date.now();
-  for (const n of adds){ if (!found[n]){ prev[n]=undefined; found[n]=now; } }
-  for (const n of removes){ if (found[n]){ prev[n]=found[n]; delete found[n]; } }
+  const qa={}, qr=[];
+  for (const n of adds){ if (!found[n]){ prev[n]=undefined; found[n]=qa[n]=now; } }
+  for (const n of removes){ if (found[n]){ prev[n]=found[n]; delete found[n]; qr.push(n); } }
   const touched=Object.keys(prev);
   if (!touched.length) return 0;
-  lastUndo=prev; rev++; render(); save();
+  lastUndo=prev; rev++; queue(qa,qr); render(); save();
   for (const n of adds){ const c=$('n'+n); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }
-  const after3=count(100,999), afterAll=count(0,999);
-  if (afterAll===1000 && beforeAll<1000) celebrate('Kaikki 1000!', 'Jokainen numero 0–999 on bongattu. Mahtavaa!');
-  else if (after3===900 && before3<900) celebrate('Kolminumeroiset valmiina!', 'Kaikki 900 numeroa välillä 100–999 löydetty. Enää '+(1000-afterAll)+' jäljellä!');
+  const after3=count(100,999), afterAll=count(1,999);
+  if (afterAll===999 && beforeAll<999) celebrate('Kaikki 999!', 'Jokainen numero 1–999 on bongattu. Mahtavaa!');
+  else if (after3===900 && before3<900) celebrate('Kolminumeroiset valmiina!', 'Kaikki 900 numeroa välillä 100–999 löydetty. Enää '+(999-afterAll)+' jäljellä!');
   return touched.length;
 }
 
@@ -214,22 +236,23 @@ function showToast(t){
 }
 $('undo').addEventListener('click', ()=>{
   if (!lastUndo) return;
-  for (const [n,v] of Object.entries(lastUndo)){ if (v===undefined) delete found[n]; else found[n]=v; }
-  lastUndo=null; rev++; $('toast').hidden=true; render(); save(); feedback('Kumottu.','old');
+  const qa={}, qr=[];
+  for (const [n,v] of Object.entries(lastUndo)){ if (v===undefined){ delete found[n]; qr.push(n); } else found[n]=qa[n]=v; }
+  lastUndo=null; rev++; queue(qa,qr); $('toast').hidden=true; render(); save(); feedback('Kumottu.','old');
 });
 
 $('addForm').addEventListener('submit', e=>{
   e.preventDefault();
   const raw=$('num').value;
   const nums=(raw.match(/\d+/g)||[]).map(Number);
-  if (!nums.length){ feedback('Kirjoita numero väliltä 0–999.','err'); return; }
-  const bad=nums.filter(n=>n>999), ok=[...new Set(nums.filter(n=>n<=999))];
+  if (!nums.length){ feedback('Kirjoita numero väliltä 1–999.','err'); return; }
+  const bad=nums.filter(n=>n<1||n>999), ok=[...new Set(nums.filter(n=>n>=1&&n<=999))];
   const fresh=ok.filter(n=>!found[n]), old=ok.filter(n=>found[n]);
   change(fresh, []);
   const parts=[];
   if (fresh.length) parts.push(`Uusi! ${fresh.join(', ')}`);
   if (old.length) parts.push(`Jo löydetty: ${old.join(', ')}`);
-  if (bad.length) parts.push(`Liian iso: ${bad.join(', ')}`);
+  if (bad.length) parts.push(`Ei kelpaa (1–999): ${bad.join(', ')}`);
   feedback(parts.join(' · '), fresh.length?'new':bad.length&&!old.length?'err':'old');
   if (fresh.length) showToast(`Lisätty ${fresh.length}`);
   $('num').value='';
@@ -262,7 +285,7 @@ $('celeX').addEventListener('click', ()=>{ $('cele').hidden=true; $('num').focus
 
 // login + sync
 async function pull(){
-  if (!name || writing || dirty) return;
+  if (!name || writing || hasPending()) return;
   const r0=rev, who=name;
   const d=await api('POST','/api/load',{name:who});
   if (r0!==rev || who!==name || writing) return; // local change meanwhile: keep local
@@ -271,20 +294,21 @@ async function pull(){
 async function login(n){
   n=n.trim(); if (!n) return;
   $('loginErr').textContent='';
-  name=n; found={}; lastUndo=null; rev++;
+  name=n; found={}; pending={add:{}, remove:{}}; lastUndo=null; rev++;
   try { localStorage.setItem('rekkari-name', n); } catch {}
   $('loginView').hidden=true; $('gameView').hidden=false; $('who').hidden=false; $('whoName').textContent=n;
   feedback('Ladataan tallennusta…','old'); render();
   try { await pull(); feedback('','old'); }
   catch { feedback('Tallennuksen lataus epäonnistui. Yritetään uudelleen…','err'); }
   clearInterval(pollTimer);
-  pollTimer=setInterval(()=>{ if (!document.hidden) pull().catch(()=>{}); }, 30000);
+  pollTimer=setInterval(sync, 30000);
   $('num').focus();
 }
-document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) pull().catch(()=>{}); });
+const sync = () => { if (document.hidden || !name) return; if (hasPending()) save(); else pull().catch(()=>{}); };
+document.addEventListener('visibilitychange', sync);
 $('loginForm').addEventListener('submit', e=>{ e.preventDefault(); login($('uname').value); });
 $('logout').addEventListener('click', ()=>{
-  clearInterval(pollTimer); name=''; found={}; rev++;
+  clearInterval(pollTimer); name=''; found={}; pending={add:{}, remove:{}}; rev++;
   try { localStorage.removeItem('rekkari-name'); } catch {}
   $('gameView').hidden=true; $('who').hidden=true; $('loginView').hidden=false; $('uname').value=''; $('uname').focus();
 });

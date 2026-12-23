@@ -25,7 +25,7 @@ function cleanFound(src) {
   if (!src || typeof src !== 'object') return out;
   for (const [k, v] of Object.entries(src)) {
     const n = Number(k);
-    if (Number.isInteger(n) && n >= 0 && n <= 999 && typeof v === 'number' && Number.isFinite(v)) out[n] = v;
+    if (Number.isInteger(n) && n >= 1 && n <= 999 && typeof v === 'number' && Number.isFinite(v)) out[n] = v;
   }
   return out;
 }
@@ -67,14 +67,23 @@ async function handleApi(req, res, route) {
     try { return send(res, 200, { found: cleanFound(JSON.parse(await fs.readFile(file, 'utf8')).found) }); }
     catch (e) { if (e.code === 'ENOENT') return send(res, 200, { found: {} }); throw e; }
   }
-  if (route === 'save' && req.method === 'PUT') {
-    const data = JSON.stringify({ v: 1, found: cleanFound(body.found), updated: Date.now() });
-    await withLock(file, async () => {
+  if (route === 'change' && req.method === 'POST') {
+    // Apply only the sent changes to the stored save; there is no way to
+    // replace or delete a whole save through the API.
+    const add = cleanFound(body.add);
+    const remove = Array.isArray(body.remove) ? body.remove.slice(0, 1000) : [];
+    const found = await withLock(file, async () => {
+      let cur = {};
+      try { cur = cleanFound(JSON.parse(await fs.readFile(file, 'utf8')).found); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; }
+      for (const [n, t] of Object.entries(add)) cur[n] = cur[n] ? Math.min(cur[n], t) : t;
+      for (const n of remove) if (Number.isInteger(n)) delete cur[n];
       const tmp = file + '.' + process.pid + '.tmp';
-      await fs.writeFile(tmp, data);
+      await fs.writeFile(tmp, JSON.stringify({ v: 1, found: cur, updated: Date.now() }));
       await fs.rename(tmp, file);
+      return cur;
     });
-    return send(res, 200, { ok: true });
+    return send(res, 200, { found });
   }
   send(res, 405, { error: 'method not allowed' });
 }
@@ -96,7 +105,7 @@ const server = http.createServer(async (req, res) => {
   const urlPath = new URL(req.url, 'http://x').pathname;
   try {
     if (urlPath === '/healthz') return send(res, 200, { ok: true });
-    const m = urlPath.match(/^\/api\/(load|save)$/);
+    const m = urlPath.match(/^\/api\/(load|change)$/);
     if (m) return await handleApi(req, res, m[1]);
     if (urlPath.startsWith('/api/')) return send(res, 404, { error: 'not found' });
     await handleStatic(req, res, urlPath);
